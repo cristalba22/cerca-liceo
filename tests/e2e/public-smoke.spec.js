@@ -31,6 +31,12 @@ test('las promociones protagonistas rotan automaticamente', async ({ page }) => 
   await page.goto('/')
   const leadOffer = page.locator('.today-lead-offer')
   const secondaryOffers = page.locator('.today-offer-card')
+
+  if (await leadOffer.count() === 0) {
+    await expect(page.getByRole('region', { name: /que hay hoy/i })).toContainText(/0 promos vigentes|todavia no hay promos vigentes/i)
+    return
+  }
+
   await expect(leadOffer).toBeVisible()
 
   if (await secondaryOffers.count() === 0) return

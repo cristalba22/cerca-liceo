@@ -1,7 +1,9 @@
 import { hasSupabaseConfig, siteUrl, supabase } from './supabaseClient'
 
 const ERROR_SENT_KEY = 'cerca-liceo-error-reported'
-const ignoredMessages = /ResizeObserver loop|Loading chunk .* failed|NetworkError when attempting to fetch/i
+const ignoredMessages = /ResizeObserver loop|Loading chunk .* failed|NetworkError when attempting to fetch|Object Not Found Matching Id:\d+, MethodName:update, ParamCount:\d+/i
+
+const isIgnoredClientErrorMessage = (message) => ignoredMessages.test(String(message || ''))
 
 const cleanText = (value, max = 500) => String(value || '')
   .replace(/https?:\/\/[^\s]+/g, '[url]')
@@ -19,7 +21,7 @@ const deviceSummary = () => ({
 const reportClientError = async (error, context = {}) => {
   if (!hasSupabaseConfig || !error) return
   const message = cleanText(error.message || error.reason || error)
-  if (!message || ignoredMessages.test(message)) return
+  if (!message || isIgnoredClientErrorMessage(message)) return
 
   const payload = {
     message,
@@ -66,4 +68,4 @@ const installErrorMonitoring = () => {
   })
 }
 
-export { installErrorMonitoring, reportClientError }
+export { installErrorMonitoring, reportClientError, isIgnoredClientErrorMessage }

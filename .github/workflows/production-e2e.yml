@@ -30,9 +30,9 @@ jobs:
       - name: Complete merchant journey
         if: env.SUPABASE_SERVICE_ROLE_KEY != '' && env.E2E_MERCHANT_EMAIL != '' && env.E2E_MERCHANT_PASSWORD != ''
         run: npm run test:e2e:production
-      - name: Production test setup pending
+      - name: Public production smoke
         if: env.SUPABASE_SERVICE_ROLE_KEY == '' || env.E2E_MERCHANT_EMAIL == '' || env.E2E_MERCHANT_PASSWORD == ''
-        run: echo "Production E2E is ready; add the QA secrets listed in DEPLOY.md."
+        run: npm run test:e2e:public -- --project=desktop-chromium
       - name: Upload diagnostics
         if: failure()
         uses: actions/upload-artifact@v4

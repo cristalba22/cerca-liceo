@@ -27,22 +27,36 @@ test('acciones principales y acceso siguen disponibles', async ({ page }) => {
   await expect(page.getByRole('heading', { name: /entrar es opcional/i })).toBeVisible()
 })
 
-test('las promociones protagonistas rotan automaticamente', async ({ page }) => {
+test('el inicio muestra el resultado de la carga de promociones', async ({ page }) => {
   await page.goto('/')
-  const leadOffer = page.locator('.today-lead-offer')
-  const secondaryOffers = page.locator('.today-offer-card')
+  const panel = page.getByRole('region', { name: /que hay hoy/i })
+  const empty = panel.getByText('Todavia no hay promos vigentes', { exact: true })
+  const lead = panel.locator('.today-lead-offer')
+  await expect(lead.or(empty)).toBeVisible()
+})
 
-  if (await leadOffer.count() === 0) {
-    await expect(page.getByRole('region', { name: /que hay hoy/i })).toContainText(/0 promos vigentes|todavia no hay promos vigentes/i)
-    return
-  }
+test('las dos promociones de prueba se turnan como destacadas', async ({ page }) => {
+  const offers = ['Oferta QA A', 'Oferta QA B'].map((title, index) => ({
+    id: `qa-offer-${index}`,
+    title,
+    business: 'Comercio QA',
+    category: 'Comida',
+    section: 'Liceo Procrear',
+  }))
+  await page.addInitScript((fixtures) => {
+    localStorage.setItem('cerca-liceo-offers', JSON.stringify(fixtures))
+  }, offers)
+  await page.route('**/rest/v1/rpc/public_list_offers', (route) => route.fulfill({
+    json: offers.map(({ business, ...offer }) => ({ ...offer, business_name: business })),
+  }))
 
-  await expect(leadOffer).toBeVisible()
-
-  if (await secondaryOffers.count() === 0) return
-
-  const initialOffer = await leadOffer.innerText()
-  await expect.poll(async () => leadOffer.innerText(), { timeout: 5000 }).not.toBe(initialOffer)
+  await page.goto('/')
+  const lead = page.locator('.today-lead-offer strong')
+  const titles = offers.map(({ title }) => title)
+  await expect(lead).toHaveText(/^Oferta QA [AB]$/)
+  const initialTitle = await lead.innerText()
+  const nextTitle = titles.find((title) => title !== initialTitle)
+  await expect(lead).toHaveText(nextTitle)
 })
 
 test('el alta de comercio muestra solo los datos iniciales necesarios', async ({ page }) => {

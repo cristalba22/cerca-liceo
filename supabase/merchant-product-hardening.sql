@@ -18,7 +18,7 @@ alter table public.app_events
 
 alter table public.app_events
   add constraint app_events_event_type_check
-  check (event_type in ('page_view', 'business_view', 'offer_view', 'whatsapp_click', 'favorite_click'));
+  check (event_type in ('page_view', 'business_view', 'offer_view', 'whatsapp_click', 'favorite_click', 'client_error'));
 
 create index if not exists app_events_business_idx
 on public.app_events (business_id, created_at desc);

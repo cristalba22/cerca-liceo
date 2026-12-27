@@ -9,6 +9,28 @@ permissions:
   contents: read
 
 jobs:
+  public-flow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      E2E_BASE_URL: https://www.cercaliceo.com.ar
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e:public -- --project=desktop-chromium
+      - name: Upload public diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: public-e2e-report
+          path: playwright-report
+          retention-days: 14
+
   merchant-flow:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -20,19 +42,30 @@ jobs:
       VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
     steps:
+      - name: Check merchant test configuration
+        id: merchant
+        shell: bash
+        run: |
+          if [[ -n "$SUPABASE_SERVICE_ROLE_KEY" && -n "$VITE_SUPABASE_URL" && -n "$E2E_MERCHANT_EMAIL" && -n "$E2E_MERCHANT_PASSWORD" ]]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Merchant journey omitted because QA secrets are missing."
+            echo "The authenticated merchant journey was omitted because QA secrets are missing." >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/checkout@v4
+        if: steps.merchant.outputs.configured == 'true'
       - uses: actions/setup-node@v4
+        if: steps.merchant.outputs.configured == 'true'
         with:
           node-version: 22
           cache: npm
       - run: npm ci
+        if: steps.merchant.outputs.configured == 'true'
       - run: npx playwright install --with-deps chromium
+        if: steps.merchant.outputs.configured == 'true'
       - name: Complete merchant journey
-        if: env.SUPABASE_SERVICE_ROLE_KEY != '' && env.E2E_MERCHANT_EMAIL != '' && env.E2E_MERCHANT_PASSWORD != ''
+        if: steps.merchant.outputs.configured == 'true'
         run: npm run test:e2e:production
-      - name: Public production smoke
-        if: env.SUPABASE_SERVICE_ROLE_KEY == '' || env.E2E_MERCHANT_EMAIL == '' || env.E2E_MERCHANT_PASSWORD == ''
-        run: npm run test:e2e:public -- --project=desktop-chromium
       - name: Upload diagnostics
         if: failure()
         uses: actions/upload-artifact@v4

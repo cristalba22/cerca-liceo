@@ -1,6 +1,9 @@
 -- Permite guardar fallos anonimos del frontend sin exponer su lectura.
 -- Ejecutar una vez en Supabase SQL Editor.
 
+begin;
+set local lock_timeout = '2s';
+
 alter table public.app_events
   drop constraint if exists app_events_event_type_check;
 
@@ -14,3 +17,5 @@ alter table public.app_events
     'favorite_click',
     'client_error'
   ));
+
+commit;

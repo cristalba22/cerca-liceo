@@ -1,9 +1,21 @@
 import { hasSupabaseConfig, siteUrl, supabase } from './supabaseClient'
 
 const ERROR_SENT_KEY = 'cerca-liceo-error-reported'
-const ignoredMessages = /ResizeObserver loop|Loading chunk .* failed|NetworkError when attempting to fetch|Object Not Found Matching Id:\d+, MethodName:update, ParamCount:\d+/i
+const quietMessages = /ResizeObserver loop|Loading chunk .* failed|NetworkError when attempting to fetch/i
+const browserUpdateRejection = /^Object Not Found Matching Id:\d+, MethodName:update, ParamCount:\d+$/i
+let emailAttempted = false
 
-const isIgnoredClientErrorMessage = (message) => ignoredMessages.test(String(message || ''))
+const reserveEmailAlert = () => {
+  if (emailAttempted) return false
+  emailAttempted = true
+  try {
+    if (window.sessionStorage.getItem(ERROR_SENT_KEY)) return false
+    window.sessionStorage.setItem(ERROR_SENT_KEY, '1')
+  } catch {
+    // The in-memory limit still applies when browser storage is blocked.
+  }
+  return true
+}
 
 const cleanText = (value, max = 500) => String(value || '')
   .replace(/https?:\/\/[^\s]+/g, '[url]')
@@ -21,12 +33,15 @@ const deviceSummary = () => ({
 const reportClientError = async (error, context = {}) => {
   if (!hasSupabaseConfig || !error) return
   const message = cleanText(error.message || error.reason || error)
-  if (!message || isIgnoredClientErrorMessage(message)) return
+  if (!message) return
+  const emailSuppressed = quietMessages.test(message) || (
+    context.source === 'unhandledrejection' && !error.stack && browserUpdateRejection.test(message)
+  )
 
   const payload = {
     message,
     stack: cleanText(error.stack, 1200),
-    page: `${window.location.pathname}${window.location.search}`,
+    page: window.location.pathname,
     source: cleanText(context.source),
     line: context.line || null,
     column: context.column || null,
@@ -34,24 +49,33 @@ const reportClientError = async (error, context = {}) => {
     ...deviceSummary(),
   }
 
-  try {
-    await supabase.from('app_events').insert({ event_type: 'client_error', metadata: payload })
-  } catch {
-    // Monitoring must never interrupt the product flow.
+  const saveEvent = async () => {
+    try {
+      const { error: insertError } = await supabase.from('app_events').insert({
+        event_type: 'client_error',
+        metadata: { ...payload, emailSuppressed },
+      })
+      if (insertError) console.warn('Client error event not saved:', insertError.code)
+    } catch {
+      console.warn('Client error event not saved.')
+    }
   }
 
-  if (window.sessionStorage.getItem(ERROR_SENT_KEY)) return
-  window.sessionStorage.setItem(ERROR_SENT_KEY, '1')
-  try {
-    await supabase.functions.invoke('admin-alert', {
-      body: {
-        eventType: 'frontend_error',
-        payload: { ...payload, siteUrl },
-      },
-    })
-  } catch {
-    // The database event remains available even if email delivery fails.
+  const sendEmail = async () => {
+    if (emailSuppressed || !reserveEmailAlert()) return
+    try {
+      await supabase.functions.invoke('admin-alert', {
+        body: {
+          eventType: 'frontend_error',
+          payload: { ...payload, siteUrl },
+        },
+      })
+    } catch {
+      // Email delivery is independent of recording the event.
+    }
   }
+
+  await Promise.all([saveEvent(), sendEmail()])
 }
 
 const installErrorMonitoring = () => {
@@ -68,4 +92,4 @@ const installErrorMonitoring = () => {
   })
 }
 
-export { installErrorMonitoring, reportClientError, isIgnoredClientErrorMessage }
+export { installErrorMonitoring, reportClientError }

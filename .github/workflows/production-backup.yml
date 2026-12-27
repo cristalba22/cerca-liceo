@@ -1,0 +1,72 @@
+name: Encrypted production backup
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/production-backup.yml
+      - scripts/backup-production.sh
+      - scripts/test-backup-production.sh
+  schedule:
+    - cron: '17 6 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cerca-liceo-production-backup
+  cancel-in-progress: false
+
+jobs:
+  verify-archive:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y age
+      - run: bash scripts/test-backup-production.sh
+
+  backup:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && vars.PRODUCTION_BACKUP_ENABLED == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      BACKUP_DB_URL: ${{ secrets.BACKUP_DB_URL }}
+      BACKUP_STORAGE_ENDPOINT: ${{ vars.BACKUP_STORAGE_ENDPOINT }}
+      BACKUP_AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_STORAGE_ACCESS_KEY }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_STORAGE_SECRET_KEY }}
+      AWS_DEFAULT_REGION: ${{ vars.BACKUP_STORAGE_REGION }}
+      AWS_PAGER: ''
+      AWS_EC2_METADATA_DISABLED: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check backup configuration
+        shell: bash
+        run: |
+          for setting in BACKUP_DB_URL BACKUP_STORAGE_ENDPOINT BACKUP_AGE_RECIPIENT AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_DEFAULT_REGION; do
+            if [[ -z "${!setting}" ]]; then
+              echo "::error::Missing backup setting: $setting"
+              exit 1
+            fi
+          done
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.8.0
+      - name: Install age
+        run: sudo apt-get update && sudo apt-get install -y age
+      - name: Back up database and photos
+        run: bash scripts/backup-production.sh "$RUNNER_TEMP/cerca-liceo.tar.gz.age"
+      - name: Store encrypted backup
+        uses: actions/upload-artifact@v4
+        with:
+          name: cerca-liceo-backup-${{ github.run_id }}
+          path: ${{ runner.temp }}/cerca-liceo.tar.gz.age
+          retention-days: 30
+          if-no-files-found: error

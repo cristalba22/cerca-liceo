@@ -15,7 +15,7 @@ jobs:
     env:
       E2E_BASE_URL: https://www.cercaliceo.com.ar
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -52,7 +52,7 @@ jobs:
             echo "::warning::Merchant journey omitted because QA secrets are missing."
             echo "The authenticated merchant journey was omitted because QA secrets are missing." >> "$GITHUB_STEP_SUMMARY"
           fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.merchant.outputs.configured == 'true'
       - uses: actions/setup-node@v4
         if: steps.merchant.outputs.configured == 'true'

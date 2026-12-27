@@ -25,7 +25,7 @@ jobs:
       - run: npm run test:e2e:public -- --project=desktop-chromium
       - name: Upload public diagnostics
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: public-e2e-report
           path: playwright-report
@@ -68,7 +68,7 @@ jobs:
         run: npm run test:e2e:production
       - name: Upload diagnostics
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: production-e2e-report
           path: playwright-report

@@ -36,7 +36,14 @@ confidencialidad depende de mantener la identidad privada fuera de GitHub.
    del entorno de prueba manteniendo las rutas relativas.
 4. Comprueba conteos de perfiles, comercios, ofertas y fotos. Prueba el inicio
    con el catalogo restaurado y revisa que una ficha muestre su imagen.
-   Registra la fecha, el resultado y el tiempo del simulacro sin incluir datos
+   Verifica RLS y permisos de visitante, comerciante y administrador antes
+   de conectar la web. Una instancia nueva puede traer permisos por defecto
+   que no coinciden con produccion. Comprueba que `anon` y `authenticated`
+   no puedan leer `businesses.admin_notes` directamente. Si los permisos
+   difieren, revisa y aplica `supabase/public-read-grants.sql` en el destino
+   de prueba y repite la comprobacion. Verifica tambien el acceso de Auth y
+   que Storage sirva una imagen recuperada.
+5. Registra la fecha, el resultado y el tiempo del simulacro sin incluir datos
    personales. Activa `PRODUCTION_BACKUP_ENABLED=true` despues de esta prueba.
 
 La base y Storage se copian en pasos separados, por lo que una foto modificada

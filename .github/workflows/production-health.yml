@@ -1,0 +1,38 @@
+name: Production Health
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/production-health.yml
+      - scripts/check-production-assets.mjs
+      - tests/e2e/production-health.spec.js
+  schedule:
+    - cron: '17 * * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-health
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      E2E_BASE_URL: https://www.cercaliceo.com.ar
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Check HTML and static assets on both domains
+        run: node scripts/check-production-assets.mjs
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Check the live catalog
+        run: npx playwright test tests/e2e/production-health.spec.js --project=desktop-chromium
